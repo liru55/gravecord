@@ -62,6 +62,7 @@ pub(crate) mod channel_badges;
 pub(crate) mod channel_tabs;
 pub(crate) mod clean_channel_name;
 pub(crate) mod client_theme;
+pub(crate) mod cocoa_relay;
 pub(crate) mod collapsible_ui;
 pub(crate) mod command_palette;
 pub(crate) mod content_warning;

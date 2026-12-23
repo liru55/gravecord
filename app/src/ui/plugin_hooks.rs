@@ -27,6 +27,7 @@ pub(in crate::ui) mod clickable_roles;
 pub(in crate::ui) mod client_side_block;
 pub(in crate::ui) mod command_palette;
 mod content_warning;
+mod cocoa_relay;
 pub(in crate::ui) mod copy_file_contents;
 pub(in crate::ui) mod copy_profile_colors;
 pub(in crate::ui) mod copy_status_urls;

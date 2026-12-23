@@ -4363,6 +4363,9 @@ impl Root {
                     }
                 }
                 plugin_hooks::unread_count_badge::dispatch_event(&name, &data, &self.stores);
+                // Not in the pinned client: cocoaRelay relays a new message to its endpoint
+                // (`plugin_hooks/cocoa_relay.rs`).
+                self.cocoa_relay_dispatch(&name, &data);
                 self.incoming_arrival_after(incoming_arrival);
                 self.persist_drafts();
                 self.message_logger_after(&name, &data);

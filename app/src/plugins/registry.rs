@@ -3592,6 +3592,58 @@ pub(crate) const DEFS: &[Def] = &[
         settings: &[],
     },
     Def {
+        // Cocoa's own plugin, written for Vencord as a userplugin; the id and the setting keys are the
+        // original's, so a Vencord settings backup imports as it is.
+        id: "cocoaRelay",
+        name: "cocoaRelay",
+        description: "Forwards new messages from the channels you allowlist to your own endpoint, read-only. Nothing is sent until an endpoint is set.",
+        origin: Origin::Vencord,
+        source: "src/userplugins/cocoaRelay/index.ts",
+        authors: &["Cocoa"],
+        default_on: false,
+        settings: &[
+            Setting {
+                key: "channelIds",
+                label: "Channel IDs",
+                description: "Channels to relay, as ids separated by commas. A channel that is not listed here is never looked at.",
+                kind: Kind::Text {
+                    default: "",
+                    max_len: 4096,
+                },
+            },
+            Setting {
+                key: "endpoint",
+                label: "Endpoint URL",
+                description: "Where the messages are POSTed (for example http://100.82.78.75:4192/relay). Empty sends nothing.",
+                kind: Kind::Text {
+                    default: "",
+                    max_len: 2048,
+                },
+            },
+            Setting {
+                key: "relayToken",
+                label: "Relay Token",
+                description: "The endpoint's bearer token. Empty sends no Authorization header.",
+                kind: Kind::Text {
+                    default: "",
+                    max_len: 512,
+                },
+            },
+            Setting {
+                key: "includeBots",
+                label: "Include Bots",
+                description: "Relay bots' messages too.",
+                kind: Kind::Switch { default: false },
+            },
+            Setting {
+                key: "includeOwnMessages",
+                label: "Include Own Messages",
+                description: "Relay your own messages too.",
+                kind: Kind::Switch { default: false },
+            },
+        ],
+    },
+    Def {
         id: "CollapsibleUI",
         name: "CollapsibleUI",
         description: "A simple plugin to collapse UI elements at will, with an optional detached floating user area.",

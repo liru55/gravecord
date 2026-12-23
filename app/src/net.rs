@@ -387,6 +387,16 @@ pub enum Request {
         body: Option<Value>,
         exchange: bool,
     },
+    /// Not in the pinned client: cocoaRelay's one-way POST of a new message to the endpoint the user set in
+    /// the plugin's own settings. Unlike `PluginService` the address may be plain `http` (the endpoint is
+    /// the user's own, on their own network, as with RichPresence's local endpoints), but a Discord address
+    /// is refused all the same, so the relay token can never reach Discord. There is no answer: the relay
+    /// does not wait for one, and a failed send is logged and never retried.
+    PluginCocoaRelay {
+        url: String,
+        bearer: Option<String>,
+        body: Value,
+    },
     /// Not in the pinned client: AddAttachments uploads files and patches a sent message's attachment list.
     PluginAddAttachments {
         key: String,
@@ -1746,6 +1756,7 @@ impl Request {
             Request::PluginTranslateExt { .. } => "PluginTranslateExt",
             Request::PluginService { .. } => "PluginService",
             Request::PluginRawService { .. } => "PluginRawService",
+            Request::PluginCocoaRelay { .. } => "PluginCocoaRelay",
             Request::PluginAddAttachments { .. } => "PluginAddAttachments",
             Request::PluginFetchBytes { .. } => "PluginFetchBytes",
             Request::PluginFontLoad { .. } => "PluginFontLoad",
@@ -1895,6 +1906,8 @@ impl Request {
             | Request::SendLocal { .. }
             | Request::SendVoice { .. }
             // Not in the pinned client: plugin writes (ExpressionManager's new sticker, CustomRPC's external assets).
+            // cocoaRelay's POST is a write too: inert mode never sends it.
+            | Request::PluginCocoaRelay { .. }
             | Request::PluginCloneSticker { .. }
             | Request::PluginRpcAssets { .. }
             | Request::PluginClipUpload { .. }
@@ -5211,6 +5224,11 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
                     let _ = updates.send(Update::Fetched { key, body });
                 });
             }
+            Request::PluginCocoaRelay { url, bearer, body } => {
+                tokio::spawn(async move {
+                    relay_to_endpoint(&url, bearer, &body).await;
+                });
+            }
             Request::PluginAddAttachments {
                 key,
                 channel,
@@ -6522,6 +6540,37 @@ async fn plugin_service(
                 dc_http::redact::url(&error.to_string())
             );
             json!({"ok": false, "status": 0, "body": null})
+        }
+    }
+}
+
+/// Not in the pinned client: cocoaRelay's send (`Request::PluginCocoaRelay`). One POST, one attempt: the
+/// original fired its `fetch` and only logged a failure, so nothing here is retried and nothing is answered.
+/// A Discord address is refused, so the relay token never reaches Discord; any other address the user set
+/// may be plain `http`, as the endpoint is their own (RichPresence's local endpoints are the precedent).
+async fn relay_to_endpoint(url: &str, bearer: Option<String>, body: &Value) {
+    if is_discord_url(url) || !(url.starts_with("https://") || url.starts_with("http://")) {
+        warn!("cocoaRelay send refused: not an endpoint address");
+        return;
+    }
+    let mut request = dc_http::plain::client()
+        .post(dc_proto::replay::rewrite(url).as_ref())
+        .json(body);
+    if let Some(bearer) = bearer {
+        request = request.bearer_auth(bearer);
+    }
+    match request.send().await {
+        Ok(response) => {
+            let status = response.status();
+            if !status.is_success() {
+                warn!("cocoaRelay send failed: {}", status.as_u16());
+            }
+        }
+        Err(error) => {
+            warn!(
+                "cocoaRelay send failed: {}",
+                dc_http::redact::url(&error.to_string())
+            );
         }
     }
 }
