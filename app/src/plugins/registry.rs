@@ -3614,7 +3614,7 @@ pub(crate) const DEFS: &[Def] = &[
             Setting {
                 key: "endpoint",
                 label: "Endpoint URL",
-                description: "Where the messages are POSTed (for example http://100.82.78.75:4192/relay). Empty sends nothing.",
+                description: "Where the messages are POSTed (for example http://127.0.0.1:4192/relay). Empty sends nothing.",
                 kind: Kind::Text {
                     default: "",
                     max_len: 2048,

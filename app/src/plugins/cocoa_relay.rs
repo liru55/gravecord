@@ -142,7 +142,7 @@ mod tests {
     fn settings() -> Settings {
         Settings {
             channel_ids: "111, 222".to_owned(),
-            endpoint: " http://100.82.78.75:4192/relay ".to_owned(),
+            endpoint: " http://127.0.0.1:4192/relay ".to_owned(),
             relay_token: "secret".to_owned(),
             include_bots: false,
             include_own_messages: false,
@@ -187,7 +187,7 @@ mod tests {
         let out = relay_request(&settings(), &seen(&message), "2026-12-23T01:00:01.000Z")
             .expect("a listed message relays");
         // The endpoint is trimmed before it is used, as the original trims it.
-        assert_eq!(out.url, "http://100.82.78.75:4192/relay");
+        assert_eq!(out.url, "http://127.0.0.1:4192/relay");
         assert_eq!(out.bearer.as_deref(), Some("secret"));
         assert_eq!(
             out.body,
