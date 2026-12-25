@@ -1,0 +1,104 @@
+name: build-cocoa-relay
+
+# Builds the cocoa-relay branch on a Windows runner and uploads gravecord.exe as an artifact.
+# This is separate from the upstream build.yml on purpose: that workflow only accepts commits
+# that are ancestors of main (its xtask packaging checks for that), which a feature branch is not.
+# The steps here follow the README's "Building from source" section directly:
+# pinned Zed checkout into vendor/zed + patches/gpui.patch, Rust 1.98.1 MSVC,
+# NASM / CMake / LLVM for BoringSSL, then `cargo build --release -p gravecord`.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [cocoa-relay]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_NET_RETRY: 5
+  # Cargo's built-in git fetch stalls on this dependency graph; the git CLI fetch works.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  # No debug info: it only fills the runner disk and memory for a test build.
+  CARGO_PROFILE_RELEASE_DEBUG: 0
+  LIBCLANG_PATH: C:\Program Files\LLVM\bin
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 330
+    env:
+      NASM_VERSION: '3.01'
+      NASM_SHA256: e0ba5157007abc7b1a65118a96657a961ddf55f7e3f632ee035366dfce039ca4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # GPUI comes from the pinned Zed commit named in the README, with the repo's one patch.
+      - uses: actions/checkout@v4
+        with:
+          repository: zed-industries/zed
+          ref: b5cd310b3b54dfc659fcc06453e6358843dfe216
+          path: vendor/zed
+          persist-credentials: false
+
+      - name: Apply the gpui patch
+        shell: bash
+        run: git -C vendor/zed apply ../../patches/gpui.patch
+
+      # The newer runner image ships CMake 4, which no longer reads projects made for
+      # CMake before 3.5 (BoringSSL is one). Pin CMake 3.31 like the upstream workflow's
+      # windows-2022 image does.
+      - name: Pin CMake 3.31
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          choco install cmake --version=3.31.6 --installargs 'ADD_CMAKE_TO_PATH=System' -y --no-progress
+          cmake --version
+
+      # BoringSSL, rav1d and openh264 assemble with NASM, which the image does not have.
+      # Same pinned download + hash check as the upstream workflow.
+      - name: Install NASM
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $name = "nasm-${env:NASM_VERSION}"
+          $zip = "${env:RUNNER_TEMP}\nasm.zip"
+          curl.exe --fail --silent --show-error --location --retry 5 --retry-all-errors --output $zip `
+            "https://www.nasm.us/pub/nasm/releasebuilds/${env:NASM_VERSION}/win64/$name-win64.zip"
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($hash -ne $env:NASM_SHA256) { throw "nasm.zip is $hash, not the pinned file" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          & "${env:RUNNER_TEMP}\$name\nasm.exe" -v
+          "${env:RUNNER_TEMP}\$name" >> $env:GITHUB_PATH
+
+      # rust-toolchain.toml pins 1.98.1-x86_64-pc-windows-msvc; install that exact toolchain.
+      - name: Install Rust and download the crates
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install 1.98.1-x86_64-pc-windows-msvc --profile minimal
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+
+      - name: Build gravecord (release)
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --release --locked -p gravecord
+
+      - name: Show free disk space
+        if: always()
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gravecord-windows-cocoa-relay
+          path: target/release/gravecord.exe
+          if-no-files-found: error
+          retention-days: 90
