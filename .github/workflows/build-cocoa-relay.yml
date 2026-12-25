@@ -56,8 +56,10 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          choco install cmake --version=3.31.6 --installargs 'ADD_CMAKE_TO_PATH=System' -y --no-progress
-          cmake --version
+          # The image already has CMake 4.5 installed, so choco needs the downgrade
+          # flags before it will put 3.31.6 in its place.
+          choco install cmake --version=3.31.6 --allow-downgrade --force --installargs 'ADD_CMAKE_TO_PATH=System' -y --no-progress
+          & "C:\Program Files\CMake\bin\cmake.exe" --version
 
       # BoringSSL, rav1d and openh264 assemble with NASM, which the image does not have.
       # Same pinned download + hash check as the upstream workflow.
