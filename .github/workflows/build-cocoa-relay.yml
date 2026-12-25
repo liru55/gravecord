@@ -26,7 +26,11 @@ env:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    # windows-2022, not windows-latest: the 2025 image ships Visual Studio 2026, and the
+    # cmake crate then asks CMake 3.31 for a "Visual Studio 18 2026" generator it does not
+    # know (run 51731247816 failed exactly there, inside btls-sys / BoringSSL).
+    # The upstream workflow picks windows-2022 for the same VS2022 + CMake 3.31 pairing.
+    runs-on: windows-2022
     timeout-minutes: 330
     env:
       NASM_VERSION: '3.01'
