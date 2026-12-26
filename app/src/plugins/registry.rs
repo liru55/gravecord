@@ -3596,25 +3596,16 @@ pub(crate) const DEFS: &[Def] = &[
         // original's, so a Vencord settings backup imports as it is.
         id: "cocoaRelay",
         name: "cocoaRelay",
-        description: "Forwards new messages from the channels you allowlist to your own endpoint, read-only. Nothing is sent until an endpoint is set.",
+        description: "Forwards the messages you yourself send to your own endpoint, read-only. Nobody else's messages are ever read. Nothing is sent until an endpoint is set.",
         origin: Origin::Vencord,
         source: "src/userplugins/cocoaRelay/index.ts",
         authors: &["Cocoa"],
         default_on: false,
         settings: &[
             Setting {
-                key: "channelIds",
-                label: "Channel IDs",
-                description: "Channels to relay, as ids separated by commas. A channel that is not listed here is never looked at.",
-                kind: Kind::Text {
-                    default: "",
-                    max_len: 4096,
-                },
-            },
-            Setting {
                 key: "endpoint",
                 label: "Endpoint URL",
-                description: "Where the messages are POSTed (for example http://127.0.0.1:4192/relay). Empty sends nothing.",
+                description: "Where your sent messages are POSTed (for example http://127.0.0.1:4192/relay). Empty sends nothing.",
                 kind: Kind::Text {
                     default: "",
                     max_len: 2048,
@@ -3628,18 +3619,6 @@ pub(crate) const DEFS: &[Def] = &[
                     default: "",
                     max_len: 512,
                 },
-            },
-            Setting {
-                key: "includeBots",
-                label: "Include Bots",
-                description: "Relay bots' messages too.",
-                kind: Kind::Switch { default: false },
-            },
-            Setting {
-                key: "includeOwnMessages",
-                label: "Include Own Messages",
-                description: "Relay your own messages too.",
-                kind: Kind::Switch { default: false },
             },
         ],
     },
