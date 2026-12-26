@@ -6,6 +6,7 @@
 mod autostart;
 mod bidi;
 mod branding;
+mod bug_report;
 mod clipboard_image;
 #[cfg(windows)]
 mod clips_capture;
@@ -28,6 +29,7 @@ mod logging;
 mod login_art;
 mod lottie;
 mod markup_preview;
+mod media_file;
 mod mem_report;
 mod mem_size;
 mod memory_pressure;
@@ -38,6 +40,7 @@ mod palette;
 mod parity;
 #[cfg(feature = "capture")]
 mod perf;
+mod pictures;
 mod plugins;
 mod power;
 mod provenance;
@@ -47,6 +50,7 @@ mod rive;
 mod rpc;
 mod send_policy;
 mod shell;
+mod sound_file;
 mod sounds;
 mod speech;
 mod spellcheck;
@@ -637,6 +641,13 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run() -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        mem_report::count_heap();
+        // The AppImage starts the program through its own loader, whose name the kernel then gives the process and
+        // task managers list. Only the main thread's name counts for that.
+        unsafe { libc::prctl(libc::PR_SET_NAME, c"gravecord".as_ptr()) };
+    }
     start_trace::init();
     latency::init();
     heap_trim::start();
@@ -652,12 +663,9 @@ fn run() -> Result<()> {
             start_trace::mark("intl_loaded");
         });
     inert::init();
+    pictures::init();
     #[cfg(feature = "capture")]
     perf::start_heap_profile();
-    #[cfg(feature = "capture")]
-    if perf::legacy("counts") {
-        dc_state::unread::FIXED_TTL.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
     #[cfg(feature = "capture")]
     perf::checkpoint("main");
     // Read once by gpui's renderer. Set before any other thread exists.
@@ -720,6 +728,7 @@ fn run() -> Result<()> {
         dc_http::chromium::keep_tls_profile_in(dir.join("tls_profile.json"));
         themes::init();
     }
+    intl::preload();
     if let Some(error) = instance_error {
         tracing::warn!(%error, "single-instance claim unavailable");
     }
@@ -1003,6 +1012,7 @@ fn run() -> Result<()> {
                     .name("post-start".to_owned())
                     .spawn(|| {
                         autostart::refresh_at_launch();
+                        media_file::sweep();
                     });
                 // Capture runs only: `GRAVECORD_START_FRAMES=<folder>` saves the window at fixed moments after the
                 // process started (`start-<ms>.png`), to see what the first seconds show.

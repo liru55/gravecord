@@ -508,6 +508,7 @@ impl Root {
         self.leaving.is_some(),
         self.leave_guild.is_some(),
         self.destructive.is_some(),
+        self.mfa_steps.is_open(),
         self.logout_confirm,
         self.rail_folders.settings.is_some(),
         self.account_switcher_open(),
@@ -566,6 +567,7 @@ impl Root {
         self.profile_menu_can_render(),
         self.remediation.is_some(),
         self.file_menu.is_some(),
+        self.youtube_menu_open(),
         self.audio_menu.is_some(),
         self.camera_error.is_some(),
         self.go_live.is_some(),
@@ -640,13 +642,13 @@ impl Root {
             composer_blocked_by_fullscreen(
                 self.vv.fullscreen,
                 self.call.is_some(),
-                self.video_hub.borrow().fullscreen.is_some(),
+                self.video_hub.borrow().fullscreen.is_some() || self.youtube_full_open(),
             ),
             self.discover_active(),
             self.nitro_open,
             self.quests_active(),
             self.shop_active(),
-            self.guild_guide_open,
+            self.guild_guide_open || self.guild_space_open,
             self.channel_browser_open,
             self.screening_pending(),
             self.is_lurking_current_guild(),
@@ -680,6 +682,7 @@ impl Root {
             && self.call.is_some()
             && self.voice_chat_docked()
             && self.video_hub.borrow().fullscreen.is_none()
+            && !self.youtube_full_open()
         {
             return true;
         }
@@ -690,7 +693,7 @@ impl Root {
         let occluded = composer_blocked_by_fullscreen(
             self.vv.fullscreen,
             self.call.is_some(),
-            self.video_hub.borrow().fullscreen.is_some(),
+            self.video_hub.borrow().fullscreen.is_some() || self.youtube_full_open(),
         ) || self.discover_active()
             || self.quests_active()
             || self.shop_active()
@@ -698,13 +701,15 @@ impl Root {
             || self.library_active()
             || member_view_active
             || self.onboarding_flow_active();
-        let onboarding_blocked =
-            !self.guild_guide_open && !self.channel_browser_open && self.onboarding_blocked();
+        let onboarding_blocked = !self.guild_guide_open
+            && !self.guild_space_open
+            && !self.channel_browser_open
+            && self.onboarding_blocked();
         side_composer_drawn(
             occluded,
             self.guild,
             self.current_channel().map(|channel| channel.id),
-            self.guild_guide_open,
+            self.guild_guide_open || self.guild_space_open,
             self.channel_browser_open,
             self.screening_pending(),
             self.voice_view_open(),
@@ -770,11 +775,8 @@ impl Root {
             self.distributor_menu = None;
             self.distributor_menu_hover_owner = None;
         }
-        if let Some(state) = self.guild_space_nux
-            && self.guild.is_some()
-            && self.guild != Some(state.guild_id)
-        {
-            self.guild_space_nux = None;
+        if self.server_hub.modal.is_some() && !self.guild_space_open {
+            self.close_server_hub_modal();
         }
         if self
             .library
@@ -879,6 +881,7 @@ impl Root {
             self.menu.is_some()
                 || self.context.open.is_some()
                 || self.plus_menu
+                || self.youtube_menu_open()
                 || self.profile_editor_banner_menu_open(),
             self.keys.stops.menu_had_focus.get(),
         ) {
@@ -894,7 +897,8 @@ impl Root {
         }
         let now = Seen {
             layers,
-            modals: self.modal_open(),
+            // The menu of a YouTube card gives the focus back to its button, not to the text area.
+            modals: self.modal_open() - usize::from(self.youtube_menu_open()),
             editing: self.editing.is_some(),
             replying: self.replying.is_some(),
             files: self.pending_files.len(),
@@ -1475,6 +1479,13 @@ impl Root {
         if super::stops::enables_keyboard_mode(keystroke, typing) {
             self.keys.set_modality(true);
             cx.notify();
+        }
+        // Ctrl+U underlines in a message box with text in it, and toggles the member list anywhere else.
+        if window
+            .focused(cx)
+            .is_some_and(|field| crate::editor::formats_with(&field, keystroke, cx))
+        {
+            return false;
         }
         if self.keys.help.is_some() && self.keyboard_help_key(keystroke.key.as_str(), cx) {
             return true;
@@ -2490,6 +2501,29 @@ mod root_tests {
         cx.simulate_keystrokes("enter");
         assert_eq!(sent(&mut queue), vec![(CHAT, "hi".to_owned())]);
         assert_eq!(composer_text(&root, cx), "");
+    }
+
+    /// Ctrl+U underlines the text of a message box; an empty one leaves it to the member list.
+    fn formatting_keys_come_before_the_shortcuts_in(cx: &mut gpui::TestAppContext) {
+        let (root, _queue, cx) = root(cx);
+        root.update(cx, |root, cx| {
+            root.select(GUILD, Some(CHAT));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        focus_window(&root, cx);
+        cx.simulate_keystrokes("h i ctrl-a");
+        let members = root.read_with(cx, |root, _| root.show_members);
+        cx.simulate_keystrokes("ctrl-u");
+        assert_eq!(composer_text(&root, cx), "__hi__");
+        assert_eq!(root.read_with(cx, |root, _| root.show_members), members);
+        root.update(cx, |root, cx| {
+            root.composer.update(cx, |composer, _| composer.set_text(""));
+        });
+        assert!(composer_focused(&root, cx), "{}", state(&root, cx));
+        cx.simulate_keystrokes("ctrl-u");
+        assert_eq!(composer_text(&root, cx), "");
+        assert_ne!(root.read_with(cx, |root, _| root.show_members), members);
     }
 
     /// A paste with nothing focused lands in the message box once, and typing goes on there.
@@ -3516,6 +3550,11 @@ mod root_tests {
     #[test]
     fn typing_with_nothing_focused_types_in_the_message_box() {
         with_window(typing_with_nothing_focused_types_in_the_message_box_in);
+    }
+
+    #[test]
+    fn formatting_keys_come_before_the_shortcuts() {
+        with_window(formatting_keys_come_before_the_shortcuts_in);
     }
 
     #[test]

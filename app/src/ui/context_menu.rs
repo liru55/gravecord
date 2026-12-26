@@ -7150,7 +7150,7 @@ impl Root {
         super::plugin_hooks::unread_count_badge::on_local_ack(channel, latest);
         self.data_revision += 1;
         if self.channel == Some(channel) {
-            self.rebuild_rows();
+            self.rebuild_rows_in_place();
         }
         let _ = self.requests.send(Request::Ack {
             channel,
@@ -7500,13 +7500,13 @@ impl Root {
             }
             (Act::PluginSilenceUser, Target::User { user, .. }) => {
                 super::plugin_hooks::silence_users::toggle_silenced(user);
-                self.rebuild_rows();
+                self.rebuild_rows_in_place();
                 cx.notify();
             }
             (Act::PluginSilenceUser, Target::Dm(channel)) => {
                 if let Some(user) = self.dm_user(channel) {
                     super::plugin_hooks::silence_users::toggle_silenced(user);
-                    self.rebuild_rows();
+                    self.rebuild_rows_in_place();
                     cx.notify();
                 }
             }
@@ -8144,8 +8144,7 @@ impl Root {
                 Target::OverlayVoiceChannel(channel) | Target::OverlayChannel(channel),
             ) => {
                 if let Some(guild) = self.guild_of_channel(channel) {
-                    self.select(guild, Some(channel));
-                    self.open_invite(cx);
+                    self.open_invite_in(guild, Some(channel), cx);
                 }
             }
             (Act::OpenModView, Target::MemberApplication { user, .. }) => {
@@ -8181,8 +8180,8 @@ impl Root {
                 }
             }
             (Act::Invite, Target::Guild(guild)) => {
-                self.select(guild, None);
-                self.open_invite(cx);
+                let open = self.channel.filter(|_| self.guild == Some(guild));
+                self.open_invite_in(guild, open, cx);
             }
             (
                 act @ (Act::Invite
@@ -8195,8 +8194,7 @@ impl Root {
             ) => self.run_rtc_channel(act, channel, window, cx),
             (Act::Invite, Target::Channel(channel)) => {
                 if let Some(guild) = self.guild_of_channel(channel) {
-                    self.select(guild, Some(channel));
-                    self.open_invite(cx);
+                    self.open_invite_in(guild, Some(channel), cx);
                 }
             }
             (Act::HideMuted, Target::Guild(guild)) => {
