@@ -32,6 +32,10 @@ pub(crate) struct Sent<'a> {
     pub guild_id: Option<&'a str>,
     /// The content as typed, before the send's own trimming (a leading `@silent` still on it).
     pub content: &'a str,
+    /// The send's nonce: the one identifier the send itself has (the real message id is Discord's to
+    /// give, after the send). The endpoint will not record an event without an id, so the nonce stands
+    /// in the id's place.
+    pub nonce: &'a str,
     /// The account's own user id, as text; `None` before it is known.
     pub author_id: Option<&'a str>,
     /// The account's username.
@@ -76,9 +80,10 @@ pub(crate) fn relay_request(
             "guildId": sent.guild_id.map_or(Value::Null, Value::from),
         },
         "message": {
-            // The real id is Discord's to give and is not known at the send; it stays null, and the relay
-            // time stands in for the timestamp.
-            "id": Value::Null,
+            // The real id is Discord's to give and is not known at the send; the send's nonce stands in
+            // its place (the endpoint records nothing without an id), and the relay time stands in for
+            // the timestamp.
+            "id": sent.nonce,
             "content": content,
             "timestamp": received_at,
             "author": {
@@ -117,6 +122,7 @@ mod tests {
             channel_name: Some("general"),
             guild_id: Some("555"),
             content: "hello",
+            nonce: "999",
             author_id: Some("42"),
             author_username: "someone",
             author_display_name: Some("Some One"),
@@ -138,7 +144,7 @@ mod tests {
                 "receivedAt": "2026-12-23T01:00:01.000Z",
                 "channel": {"id": "111", "name": "general", "guildId": "555"},
                 "message": {
-                    "id": null,
+                    "id": "999",
                     "content": "hello",
                     "timestamp": "2026-12-23T01:00:01.000Z",
                     "author": {"id": "42", "username": "someone", "displayName": "Some One", "bot": false},
@@ -190,6 +196,7 @@ mod tests {
             channel_name: None,
             guild_id: None,
             content: "hello",
+            nonce: "888",
             author_id: None,
             author_username: "",
             author_display_name: None,
@@ -198,6 +205,8 @@ mod tests {
         cfg.relay_token = String::new();
         let out = relay_request(&cfg, &s, "t").expect("a DM send relays");
         assert_eq!(out.bearer, None);
+        // The nonce stands in for the id even when nothing else is known.
+        assert_eq!(out.body["message"]["id"], json!("888"));
         assert_eq!(out.body["channel"]["name"], Value::Null);
         assert_eq!(out.body["channel"]["guildId"], Value::Null);
         assert_eq!(out.body["message"]["author"]["id"], Value::Null);

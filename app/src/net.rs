@@ -6714,6 +6714,12 @@ async fn plugin_service(
 /// original fired its `fetch` and only logged a failure, so nothing here is retried and nothing is answered.
 /// A Discord address is refused, so the relay token never reaches Discord; any other address the user set
 /// may be plain `http`, as the endpoint is their own (RichPresence's local endpoints are the precedent).
+///
+/// The whole exchange is cut off after [`RELAY_TIMEOUT`]: the shared plain client bounds only the connect
+/// (10s), so an endpoint that takes the connection and then says nothing would otherwise leave this task —
+/// spawned on the network runtime, whose two workers also carry the gateway and every request — pending
+/// for good. Dropping the timed-out future closes the connection; the send that fired the relay never
+/// waits for any of this either way.
 async fn relay_to_endpoint(url: &str, bearer: Option<String>, body: &Value) {
     if is_discord_url(url) || !(url.starts_with("https://") || url.starts_with("http://")) {
         warn!("cocoaRelay send refused: not an endpoint address");
@@ -6725,21 +6731,27 @@ async fn relay_to_endpoint(url: &str, bearer: Option<String>, body: &Value) {
     if let Some(bearer) = bearer {
         request = request.bearer_auth(bearer);
     }
-    match request.send().await {
-        Ok(response) => {
+    match tokio::time::timeout(RELAY_TIMEOUT, request.send()).await {
+        Ok(Ok(response)) => {
             let status = response.status();
             if !status.is_success() {
                 warn!("cocoaRelay send failed: {}", status.as_u16());
             }
         }
-        Err(error) => {
+        Ok(Err(error)) => {
             warn!(
                 "cocoaRelay send failed: {}",
                 dc_http::redact::url(&error.to_string())
             );
         }
+        Err(_) => {
+            warn!("cocoaRelay send timed out");
+        }
     }
 }
+
+/// How long a cocoaRelay POST may take, connect to answer, before it is dropped (see [`relay_to_endpoint`]).
+const RELAY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Whether a fetched body is the failure `fetch_failure` builds.
 pub fn is_fetch_failure(body: &Value) -> bool {

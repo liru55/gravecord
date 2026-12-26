@@ -734,7 +734,7 @@ impl Root {
         let Some(send) = self.send_ui.sends.get(&id) else {
             return;
         };
-        let relay = (send.channel, send.content.clone());
+        let relay = (send.channel, send.content.clone(), send.nonce.clone());
         let _ = self.requests.send(Request::SendLocal {
             nonce: send.nonce.clone(),
             channel: send.channel,
@@ -747,7 +747,7 @@ impl Root {
         });
         // Not in the pinned client: cocoaRelay relays the account's own sent text from here, the one
         // place every local send passes as its request is issued (`plugin_hooks/cocoa_relay.rs`).
-        self.cocoa_relay_own_send(relay.0, &relay.1);
+        self.cocoa_relay_own_send(relay.0, &relay.1, &relay.2);
     }
 
     /// The end of a request (`Update::SendResult`).

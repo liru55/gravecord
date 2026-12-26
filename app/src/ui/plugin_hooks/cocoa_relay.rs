@@ -29,9 +29,9 @@ fn settings() -> Settings {
 
 impl Root {
     /// cocoaRelay's relay: a send of the account's own, at the moment the send queue issues its request.
-    /// `content` is the send's text as typed; the channel's name and guild are read from the stores, as
-    /// the gateway hook read them before.
-    pub(in crate::ui) fn cocoa_relay_own_send(&self, channel: Id, content: &str) {
+    /// `content` is the send's text as typed and `nonce` the send's own nonce; the channel's name and
+    /// guild are read from the stores, as the gateway hook read them before.
+    pub(in crate::ui) fn cocoa_relay_own_send(&self, channel: Id, content: &str, nonce: &str) {
         if !on() {
             return;
         }
@@ -51,6 +51,7 @@ impl Root {
             channel_name: channel_name.as_deref(),
             guild_id: guild_id.as_deref(),
             content,
+            nonce,
             author_id: author_id.as_deref(),
             author_username: me.map_or("", |me| me.username.as_str()),
             author_display_name: me.and_then(|me| me.global_name.as_deref()),
